@@ -1,0 +1,204 @@
+/// Commands: `run MODE [IDS]` starts the supervisor, `worker MODE [IDS]` is what it runs,
+/// `list` and `focus WID` are for debugging. MODE is `test` (⌃⌥Tab) or `live` (⌘Tab).
+/// IDS are the macOS shortcuts to switch off while the worker is healthy.
+namespace flip
+
+@repr(C) @derive(Copy)
+pub struct Window { wid: u32, pid: i32, state: u32, app: [u8; 64] }
+
+@repr(C) @derive(Copy)
+pub struct Event { kind: u32, value: u32, at: u64 }
+
+const NEXT: u32 = 1
+const PREVIOUS: u32 = 2
+const MODIFIERS: u32 = 3
+const ESCAPE: u32 = 4
+const FOCUSED: u32 = 5
+const CLICKED: u32 = 6
+
+const RELEASE_CHECK_MS: u64 = 25
+/// A quick tap switches without ever drawing the panel.
+const PANEL_DELAY_NS: u64 = 100000000
+const FOREVER: u64 = 0
+
+pub extern service Mac {
+    fn windows(mut out: [Window]) -> u64 = "fl_windows"
+    fn front_window() -> u32 = "fl_front_window"
+    fn focus(wid: u32, pid: i32) = "fl_focus"
+    fn focus_wait() = "fl_focus_wait"
+    fn start(live: u32) -> u32 = "fl_start"
+    fn take(id: u32) = "fl_take"
+    fn next_event(mut e: Event, timeout_ms: u64) -> u32 = "fl_next_event"
+    fn modifiers() -> u32 = "fl_modifiers"
+    fn listen_escape(on: u32, hold: u32) = "fl_listen_escape"
+    fn panel_show(windows: [Window], selected: u64) = "fl_panel_show"
+    fn panel_select(selected: u64) = "fl_panel_select"
+    fn panel_stop_pictures() = "fl_panel_stop_pictures"
+    fn panel_hide() = "fl_panel_hide"
+    fn now_ns() -> u64 = "fl_now_ns"
+    fn log_phase(phase: u32, since: u64) = "fl_log_phase"
+    fn log_switch(wid: u32, at: u64) = "fl_log_switch"
+}
+
+pub extern service Supervisor {
+    fn wait_for_permission() = "fl_wait_for_permission"
+    fn run_worker() -> u32 = "fl_run_worker"
+    fn restore(id: u32) = "fl_restore"
+    fn now_ms() -> u64 = "fl_now_ms"
+    fn sleep_ms(ms: u64) = "fl_sleep_ms"
+}
+
+fn empty_windows() -> [Window; 256] {
+    [Window { wid: 0, pid: 0, state: 0, app: [0; 64] }; 256]
+}
+
+fn worker(live: bool, ids: Vec<u32>) -> u8 needs { Mac, std.sys.Stdio } {
+    if Mac.start(if live { 1 } else { 0 }) == 0 {
+        std.sys.Stdio.eprintln("flip: could not register shortcuts; is Accessibility allowed?")
+        return 1
+    }
+    for id in ids { Mac.take(id) }
+    let s = new_switcher()
+    let windows = empty_windows()
+    let count: u64 = 0
+    let e = Event { kind: 0, value: 0, at: 0 }
+    let opened: u64 = 0
+    let shown = false
+    while true {
+        if s.open && !shown && Mac.now_ns() >= opened + PANEL_DELAY_NS {
+            let tiles = in_order(s, windows[0..count])
+            Mac.panel_show(tiles[..], s.selected)
+            shown = true
+        }
+        let got = Mac.next_event(mut e, if s.open { RELEASE_CHECK_MS } else { FOREVER })
+        if got == 0 {
+            if s.open && !is_held(s, Mac.modifiers()) { finish(mut s, windows[0..count], e.at) }
+            continue
+        }
+        match e.kind {
+            FOCUSED => focused(mut s, e.value),
+            NEXT | PREVIOUS => {
+                let back = e.kind == PREVIOUS
+                if s.open {
+                    step(mut s, back)
+                    if shown { Mac.panel_select(s.selected) }
+                } else if !is_stale(s, e.at) {
+                    let t0 = Mac.now_ns()
+                    count = Mac.windows(mut windows[..])
+                    Mac.log_phase(0, t0)
+                    let present: Vec<u32> = []
+                    for w in windows[0..count] { present.push(w.wid) }
+                    let t1 = Mac.now_ns()
+                    let front = Mac.front_window()
+                    Mac.log_phase(1, t1)
+                    begin(mut s, present, front, e.value, back, e.at)
+                    opened = Mac.now_ns()
+                    shown = false
+                    if s.open { Mac.listen_escape(1, s.hold) }
+                    // A quick tap can be released before its press gets here.
+                    if s.open && !is_held(s, Mac.modifiers()) { finish(mut s, windows[0..count], e.at) }
+                }
+            },
+            MODIFIERS => {
+                if s.open && !is_held(s, e.value) { finish(mut s, windows[0..count], e.at) }
+            },
+            ESCAPE => {
+                if s.open {
+                    cancel(mut s, e.at)
+                    Mac.listen_escape(0, 0)
+                    Mac.panel_hide()
+                }
+            },
+            CLICKED => {
+                if s.open && select(mut s, e.value) { finish(mut s, windows[0..count], e.at) }
+            },
+            _ => {},
+        }
+    }
+    1
+}
+
+fn in_order(s: Switcher, windows: [Window]) -> Vec<Window> {
+    let out: Vec<Window> = []
+    for wid in s.items {
+        for w in windows {
+            if w.wid == wid { out.push(w) }
+        }
+    }
+    out
+}
+
+fn finish(mut s: Switcher, windows: [Window], at: u64) needs { Mac } {
+    let target = commit(mut s, at)
+    Mac.listen_escape(0, 0)
+    Mac.panel_stop_pictures()
+    if target is .Some(wid) {
+        for w in windows {
+            if w.wid == wid {
+                Mac.focus(wid, w.pid)
+                Mac.log_switch(wid, at)
+            }
+        }
+    }
+    Mac.panel_hide()
+}
+
+fn supervise(ids: Vec<u32>) -> u8 needs { Supervisor, std.sys.Stdio } {
+    // An earlier run may have been killed with them off.
+    for id in ids { Supervisor.restore(id) }
+    Supervisor.wait_for_permission()
+    let crashes: Vec<u64> = []
+    loop {
+        let stopped = Supervisor.run_worker() == 0
+        for id in ids { Supervisor.restore(id) }
+        if stopped { return 0 }
+        let .Some(delay) = after_crash(mut crashes, Supervisor.now_ms()) else {
+            std.sys.Stdio.eprintln("flip: crashed too often; the macOS switcher is back on")
+            // launchd restarts flip after a failure, which would start the crashes again.
+            return 0
+        }
+        std.sys.Stdio.eprintln("flip: worker died, restarting in $delay ms")
+        Supervisor.sleep_ms(delay)
+    }
+}
+
+fn list() -> u8 needs { Mac, std.sys.Stdio } {
+    let windows = empty_windows()
+    let n = Mac.windows(mut windows[..])
+    for w in windows[0..n] {
+        let len: u64 = 0
+        while len < 64 && w.app[len] != 0 { len += 1 }
+        let app = std.text.from_utf8_slice(w.app[0..len]) catch { _ => "?" }
+        std.sys.Stdio.eprintln("${w.wid} pid=${w.pid} state=${w.state} $app")
+    }
+    std.sys.Stdio.eprintln("front: ${Mac.front_window()}")
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Mac, Supervisor } {
+        let args = std.os.args()
+        let command = args.get_cloned(0) ?? "list"
+        let live = (args.get_cloned(1) ?? "test") == "live"
+        let ids: Vec<u32> = []
+        for i in 1..args.len() {
+            let id = std.num.parse_u64(args[i]) catch { _ => 0 }
+            if id > 0 { ids.push(id.to_u32()) }
+        }
+        if live && ids.is_empty() { ids = [1, 2] }
+        match command {
+            "run" => supervise(ids),
+            "worker" => worker(live, ids),
+            "focus" => {
+                let windows = empty_windows()
+                let n = Mac.windows(mut windows[..])
+                for w in windows[0..n] {
+                    if ids.contains(w.wid) { Mac.focus(w.wid, w.pid) }
+                }
+                Mac.focus_wait()
+                0
+            },
+            _ => list(),
+        }
+    }
+}

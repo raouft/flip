@@ -1,0 +1,13 @@
+Package {
+    name: "flip"
+    entry: "flip.main"
+    caps: [.Env, .Stdio]
+    ffi: Ffi {
+        symbols: ["fl_*"]
+        macos: Link {
+            c_sources: ["mac/windows.m", "mac/input.m", "mac/panel.m", "mac/supervisor.m"]
+            c_flags: ["-fobjc-arc", "-Os", "-Wall", "-Wextra", "-Wno-deprecated-declarations", "-Wno-unused-parameter"]
+            frameworks: ["AppKit", "ApplicationServices", "Carbon", "CoreGraphics", "QuartzCore"]
+        }
+    }
+}
