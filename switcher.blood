@@ -85,7 +85,7 @@ pub fn step(mut s: Switcher, back: bool) {
     s.selected = if back { (s.selected + n - 1) % n } else { (s.selected + 1) % n }
 }
 
-/// Selects a clicked window. False if it isn't in the list.
+/// Selects a clicked or hovered window. False if it isn't in the list.
 pub fn select(mut s: Switcher, wid: u32) -> bool {
     for i in 0..s.items.len() {
         if s.items[i] == wid { s.selected = i; return true }

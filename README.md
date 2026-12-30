@@ -7,7 +7,7 @@ A small, fast ⌘Tab for macOS, written in [Blood](https://github.com/anomalyco/
 - ⌘Tab goes back to the previous window (not the previous app), from any Space, including minimized, hidden and full-screen windows
 - Hold ⌘ (or ⌥) to see all windows with their icon, title and a live picture, keep pressing Tab to move through them
 - ⌥Tab does the same as ⌘Tab
-- Add Shift to go backwards, Esc cancels, clicking a window picks it
+- Add Shift to go backwards, Esc cancels, pointing at a window selects it and clicking switches to it
 - Apps with no open windows are listed at the end
 
 There are no settings.

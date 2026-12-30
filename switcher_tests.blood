@@ -125,3 +125,11 @@ test "clicking selects that window" {
     assert select(mut s, 3)
     assert commit(mut s, 1000000000) == .Some(3)
 }
+
+test "tabbing continues from a hovered window" {
+    let s = new_switcher()
+    begin(mut s, [1, 2, 3, 4], 1, 1, false, 5000000000)
+    assert select(mut s, 3)
+    step(mut s, false)
+    assert commit(mut s, 10) == .Some(4)
+}

@@ -16,15 +16,29 @@ static const CGFloat Pad = 10, IconSize = 26, TitleHeight = 17, MaxPicture = 150
 static NSPanel *panel;
 static FlTiles *tiles;
 static uint64_t showing;
+static uint64_t current;     // index of the selected tile
+static NSPoint resting;      // where the pointer was when the selection last changed
 static NSMutableDictionary<NSNumber *, id> *pictures;  // window id -> CGImage
 static NSMutableDictionary<NSNumber *, id> *icons;     // pid -> CGImage
 
 @implementation FlTiles
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
-- (void)clicked:(NSEvent *)e {
+- (NSUInteger)tileAt:(NSEvent *)e {
     NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
     for (NSUInteger i = 0; i < self.tiles.count; i++)
-        if (CGRectContainsPoint(self.tiles[i].frame, p)) fl_clicked(self.ids[i].unsignedIntValue);
+        if (CGRectContainsPoint(self.tiles[i].frame, p)) return i;
+    return NSNotFound;
+}
+- (void)clicked:(NSEvent *)e {
+    NSUInteger i = [self tileAt:e];
+    if (i != NSNotFound) fl_clicked(self.ids[i].unsignedIntValue);
+}
+// A pointer that merely sits where the panel opens, or gets nudged while tabbing, selects nothing.
+- (void)mouseMoved:(NSEvent *)e {
+    NSPoint p = NSEvent.mouseLocation;
+    if (hypot(p.x - resting.x, p.y - resting.y) < 4) return;
+    NSUInteger i = [self tileAt:e];
+    if (i != NSNotFound && i != current) fl_hovered(self.ids[i].unsignedIntValue);
 }
 - (void)mouseDown:(NSEvent *)e { [self clicked:e]; }
 - (void)rightMouseDown:(NSEvent *)e { [self clicked:e]; }
@@ -77,6 +91,9 @@ void fl_panel_prepare(void) {
     tiles = [FlTiles new];
     tiles.wantsLayer = YES;
     tiles.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [tiles addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect
+                                                        options:NSTrackingMouseMoved | NSTrackingActiveAlways | NSTrackingInVisibleRect
+                                                          owner:tiles userInfo:nil]];
     [back addSubview:tiles];
     panel.contentView = back;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -143,6 +160,8 @@ static NSDictionary<NSNumber *, NSDictionary *> *descriptions(const FlWindow *wi
 }
 
 void fl_panel_select(uint64_t selected) {
+    current = selected;
+    resting = NSEvent.mouseLocation;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [tiles.effectiveAppearance performAsCurrentDrawingAppearance:^{

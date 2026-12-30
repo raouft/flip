@@ -4,6 +4,7 @@
 #import <QuartzCore/QuartzCore.h>
 static uint32_t clicked;
 void fl_clicked(uint32_t wid) { clicked = wid; }
+void fl_hovered(uint32_t wid) {}
 static double ms(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e6; }
 static void spin(double s) { [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:s]]; }
 @interface Fill : NSView @property int i; @end

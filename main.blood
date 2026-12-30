@@ -15,6 +15,7 @@ const MODIFIERS: u32 = 3
 const ESCAPE: u32 = 4
 const FOCUSED: u32 = 5
 const CLICKED: u32 = 6
+const HOVERED: u32 = 7
 
 const RELEASE_CHECK_MS: u64 = 25
 /// A quick tap switches without ever drawing the panel.
@@ -111,6 +112,9 @@ fn worker(live: bool, ids: Vec<u32>) -> u8 needs { Mac, std.sys.Stdio } {
             },
             CLICKED => {
                 if s.open && select(mut s, e.value) { finish(mut s, windows[0..count], e.at) }
+            },
+            HOVERED => {
+                if s.open && select(mut s, e.value) { Mac.panel_select(s.selected) }
             },
             _ => {},
         }

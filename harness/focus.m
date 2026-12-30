@@ -119,6 +119,7 @@ static void click(CGPoint p) {
     CGEventType t[] = { kCGEventLeftMouseDown, kCGEventLeftMouseUp };
     for (int i = 0; i < 2; i++) { CGEventRef e = CGEventCreateMouseEvent(src, t[i], p, kCGMouseButtonLeft); CGEventSetFlags(e, Hold); CGEventPost(kCGSessionEventTap, e); CFRelease(e); }
 }
+static void point_at(CGPoint p) { CGEventRef e = CGEventCreateMouseEvent(src, kCGEventMouseMoved, p, 0); CGEventSetFlags(e, Hold); CGEventPost(kCGSessionEventTap, e); CFRelease(e); usleep(15000); }
 // Focuses a window and stays long enough to count as using it, as a click would.
 static void visit(uint32_t wid) { direct(wid); lands(wid, 4000); pause_ms(300); }
 static int cmp(const void *a, const void *b) { double d = *(double *)a - *(double *)b; return d < 0 ? -1 : d > 0; }
@@ -168,6 +169,13 @@ int main(int argc, char **argv) { @autoreleasepool {
         hold(false); CGWarpMouseCursorPosition(home); pause_ms(100); if (!panel_frame(&r)) ms[n] = lands(a, 1500); })
     visit(b); visit(a);
     int few = MAX(4, rounds / 10);
+    CGEventRef at = CGEventCreate(NULL); CGPoint home = CGEventGetLocation(at); CFRelease(at);
+    RUN("panel: hover the first tile", 6, { visit(b); visit(a); hold(true); tab(false); usleep(250000); ms[n] = -1;
+        if (panel_frame(&r)) for (CGFloat x = MIN(400, r.size.width - 15); x > 10; x -= 15) point_at(CGPointMake(r.origin.x + x, r.origin.y + 60));
+        hold(false); ms[n] = lands(a, 1500); pause_ms(100); })
+    // The pointer is still on the first tile.
+    RUN("panel: ignore a resting pointer", 4, { visit(b); visit(a); hold(true); tab(false); usleep(250000); bool open = panel_frame(&r); hold(false); ms[n] = open ? lands(b, 1500) : -1; pause_ms(100); })
+    CGWarpMouseCursorPosition(home);
     RUN("minimized window", few, { visit(b); visit(a); tell(apps[1], "min", 0); pause_ms(900); press(1, 0); ms[n] = lands(b, 2500); pause_ms(500); })
     RUN("hidden app", few, { visit(b); visit(a); tell(apps[1], "hide", 0); pause_ms(500); press(1, 0); ms[n] = lands(b, 2500); pause_ms(200); })
     visit(c); tell(apps[2], "full", 0); pause_ms(2500);

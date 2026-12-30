@@ -23,6 +23,7 @@ static void push(uint32_t kind, uint32_t value, uint64_t at) {
 }
 
 void fl_clicked(uint32_t wid) { push(FlClicked, wid, now_ns()); }
+void fl_hovered(uint32_t wid) { push(FlHovered, wid, now_ns()); }
 
 static uint32_t modifiers_of(CGEventFlags f) {
     return (uint32_t)(f & (kCGEventFlagMaskCommand | kCGEventFlagMaskAlternate | kCGEventFlagMaskControl));
