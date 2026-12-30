@@ -79,6 +79,7 @@ static void key(CGKeyCode k, bool down, CGEventFlags f) {
 static CGEventFlags Hold = kCGEventFlagMaskControl | kCGEventFlagMaskAlternate;
 static void hold(bool down) {
     if (Hold == kCGEventFlagMaskCommand) { key(kVK_Command, down, down ? Hold : 0); return; }
+    if (Hold == kCGEventFlagMaskAlternate) { key(kVK_Option, down, down ? Hold : 0); return; }
     key(kVK_Control, down, down ? kCGEventFlagMaskControl : kCGEventFlagMaskAlternate); key(kVK_Option, down, down ? Hold : 0);
 }
 static void tab(bool back) { CGEventFlags f = Hold | (back ? kCGEventFlagMaskShift : 0); key(kVK_Tab, true, f); key(kVK_Tab, false, f); }
@@ -137,6 +138,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     if (argc > 3 && !strcmp(argv[1], "app")) return app(atoi(argv[2]), atoi(argv[3]));
     flip = argv[1]; int rounds = atoi(argv[2]);
     if (argc > 3 && !strcmp(argv[3], "live")) Hold = kCGEventFlagMaskCommand;
+    if (argc > 3 && !strcmp(argv[3], "live-option")) Hold = kCGEventFlagMaskAlternate;
     started = now(); src = CGEventSourceCreate(kCGEventSourceStatePrivate);
     char self[PATH_MAX]; realpath(argv[0], self);
     apps[0] = launch(self, 2, 300); apps[1] = launch(self, 1, 700); apps[2] = launch(self, 1, 1100);

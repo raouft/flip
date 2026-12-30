@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs the built app and starts it now and at every login.
-# Usage: install.sh test (⌃⌥Tab) | live (⌘Tab) | remove
+# Usage: install.sh test (⌃⌥Tab) | live (⌘Tab and ⌥Tab) | remove
 set -eu
 cd "$(dirname "$0")"
 label=local.flip

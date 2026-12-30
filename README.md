@@ -5,8 +5,9 @@
 A small, fast ⌘Tab for macOS, written in [Blood](https://github.com/anomalyco/blood). I was using AltTab but only really needed a few of its features, so I built just those.
 
 - ⌘Tab goes back to the previous window (not the previous app), from any Space, including minimized, hidden and full-screen windows
-- Hold ⌘ to see all windows with their icon, title and a live picture, keep pressing Tab to move through them
-- ⌘⇧Tab goes back, Esc cancels, clicking a window picks it
+- Hold ⌘ (or ⌥) to see all windows with their icon, title and a live picture, keep pressing Tab to move through them
+- ⌥Tab does the same as ⌘Tab
+- Add Shift to go backwards, Esc cancels, clicking a window picks it
 - Apps with no open windows are listed at the end
 
 There are no settings.
@@ -34,7 +35,7 @@ Needs macOS 27 and Xcode. I've only run it on 27.4 on Apple silicon.
 
 1. Download Blood 0.0.28 and put it in `.toolchain/`, so that `.toolchain/blood` is the compiler.
 2. To keep the permissions between builds, put the name of a code signing certificate in `.signing-identity`. Without one macOS will ask again after each build.
-3. Quit AltTab or any other switcher that uses ⌘Tab.
+3. Quit AltTab or any other switcher that uses ⌘Tab or ⌥Tab.
 4. Build and install:
 
 ```sh

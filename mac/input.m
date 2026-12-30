@@ -8,7 +8,6 @@ static FlEvent queue[CapEvents];
 static size_t queued;
 static CFMachPortRef tap;
 static EventHotKeyRef escape_key;
-static uint32_t held;
 static NSMutableDictionary<NSNumber *, id> *observers;
 
 static uint64_t now_ns(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
@@ -42,7 +41,7 @@ static OSStatus on_hotkey(EventHandlerCallRef next, EventRef event, void *ctx) {
     GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof id, NULL, &id);
     uint64_t at = (uint64_t)(GetEventTime(event) * NSEC_PER_SEC);
     if (id.id == 0) push(FlEscape, 0, at);
-    else push(id.id == 1 ? FlNext : FlPrevious, held, at);
+    else push(id.id & 1 ? FlNext : FlPrevious, id.id & ~3u, at);
     return noErr;
 }
 
@@ -100,15 +99,21 @@ static void observe_app(NSRunningApplication *app) {
     if (app.activationPolicy != NSApplicationActivationPolicyProhibited && app.processIdentifier != getpid()) observe(app.processIdentifier, 10);
 }
 
+// The hotkey's id holds its modifiers, with the direction in the low bits.
+static bool tab_with(uint32_t hold) {
+    return hotkey(kVK_Tab, carbon(hold), hold | 1, NULL) && hotkey(kVK_Tab, carbon(hold) | shiftKey, hold | 2, NULL);
+}
+
 uint32_t fl_start(uint32_t live) {
     [NSApplication sharedApplication];
     NSApp.activationPolicy = NSApplicationActivationPolicyAccessory;
     [NSApp finishLaunching];
     fl_panel_prepare();
-    held = (uint32_t)(live ? kCGEventFlagMaskCommand : kCGEventFlagMaskControl | kCGEventFlagMaskAlternate);
     EventTypeSpec pressed = { kEventClassKeyboard, kEventHotKeyPressed };
     InstallEventHandler(GetEventDispatcherTarget(), on_hotkey, 1, &pressed, NULL, NULL);
-    if (!hotkey(kVK_Tab, carbon(held), 1, NULL) || !hotkey(kVK_Tab, carbon(held) | shiftKey, 2, NULL)) return 0;
+    bool ok = live ? tab_with(kCGEventFlagMaskCommand) && tab_with(kCGEventFlagMaskAlternate)
+                   : tab_with(kCGEventFlagMaskControl | kCGEventFlagMaskAlternate);
+    if (!ok) return 0;
     tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionListenOnly,
                            CGEventMaskBit(kCGEventFlagsChanged), on_flags, NULL);
     if (!tap) return 0;

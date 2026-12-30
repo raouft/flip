@@ -1,5 +1,5 @@
 /// Commands: `run MODE [IDS]` starts the supervisor, `worker MODE [IDS]` is what it runs,
-/// `list` and `focus WID` are for debugging. MODE is `test` (⌃⌥Tab) or `live` (⌘Tab).
+/// `list` and `focus WID` are for debugging. MODE is `test` (⌃⌥Tab) or `live` (⌘Tab and ⌥Tab).
 /// IDS are the macOS shortcuts to switch off while the worker is healthy.
 namespace flip
 
