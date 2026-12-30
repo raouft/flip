@@ -1,0 +1,14 @@
+/// When the supervisor restarts the switcher, and when it stops trying.
+namespace flip
+
+const WINDOW_MS: u64 = 60000
+const MAX_CRASHES: u64 = 5
+
+/// Records a crash. Returns the delay before restarting, or `.None` to leave the macOS switcher on.
+pub fn after_crash(mut crashes: Vec<u64>, now: u64) -> Option<u64> {
+    crashes.retain { t => now - t < WINDOW_MS }
+    crashes.push(now)
+    let n = crashes.len()
+    if n > MAX_CRASHES { return .None }
+    if n == 1 { .Some(0) } else { .Some(250 * n) }
+}

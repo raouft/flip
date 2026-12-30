@@ -1,0 +1,112 @@
+/// Decides which window a shortcut press lands on. No macOS calls, so all of it is testable.
+namespace flip
+
+/// Marks the id of an app that has no windows. Those always come last.
+const APP_ONLY: u32 = 2147483648
+
+pub struct Switcher {
+    /// Window ids, most recently focused first.
+    recent: Vec<u32>
+    items: Vec<u32>
+    selected: u64
+    open: bool
+    /// Modifiers that keep the session open.
+    hold: u32
+    /// Time of the release that ended the last session, in nanoseconds.
+    closed_at: u64
+    /// Window the last session switched to.
+    target: u32
+}
+
+/// macOS keeps reporting the old window for a moment after a switch.
+const SETTLE_NS: u64 = 400000000
+
+pub fn new_switcher() -> Switcher {
+    Switcher { recent: [], items: [], selected: 0, open: false, hold: 0, closed_at: 0, target: 0 }
+}
+
+fn is_app_only(wid: u32) -> bool { wid >= APP_ONLY }
+
+/// Records that `wid` has focus.
+pub fn focused(mut s: Switcher, wid: u32) {
+    if wid == 0 || is_app_only(wid) { return }
+    s.recent.retain { w => w != wid }
+    let next: Vec<u32> = [wid]
+    for w in s.recent { next.push(w) }
+    s.recent = move next
+}
+
+fn includes(windows: [u32], wid: u32) -> bool {
+    for w in windows {
+        if w == wid { return true }
+    }
+    false
+}
+
+fn is_settling(s: Switcher, at: u64) -> bool { s.target != 0 && at < s.closed_at + SETTLE_NS }
+
+/// Orders `present` by recency. Windows never seen focused keep their on-screen order at the end.
+pub fn ordered(s: Switcher, present: [u32]) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for w in s.recent {
+        if includes(present, w) { out.push(w) }
+    }
+    for w in present {
+        if !includes(out[..], w) { out.push(w) }
+    }
+    out
+}
+
+/// Whether a press belongs to a session that has already ended. macOS can deliver a press after
+/// the release that followed it.
+pub fn is_stale(s: Switcher, at: u64) -> bool { !s.open && at <= s.closed_at }
+
+/// `reported_front` is the window macOS says has focus.
+pub fn begin(mut s: Switcher, present: [u32], reported_front: u32, hold: u32, back: bool, at: u64) {
+    let front = if is_settling(s, at) && includes(present, s.target) { s.target } else { reported_front }
+    focused(mut s, front)
+    s.items = ordered(s, present)
+    s.recent = s.items.clone()
+    s.recent.retain { w => !is_app_only(w) }
+    s.hold = hold
+    s.open = !s.items.is_empty()
+    s.selected = 0
+    if !s.open { return }
+    if back {
+        s.selected = s.items.len() - 1
+    } else if s.items.len() > 1 && s.items[0] == front {
+        s.selected = 1
+    }
+}
+
+pub fn step(mut s: Switcher, back: bool) {
+    let n = s.items.len()
+    if n == 0 { return }
+    s.selected = if back { (s.selected + n - 1) % n } else { (s.selected + 1) % n }
+}
+
+/// Selects a clicked window. False if it isn't in the list.
+pub fn select(mut s: Switcher, wid: u32) -> bool {
+    for i in 0..s.items.len() {
+        if s.items[i] == wid { s.selected = i; return true }
+    }
+    false
+}
+
+pub fn is_held(s: Switcher, modifiers: u32) -> bool { modifiers & s.hold == s.hold }
+
+/// Ends the session and returns the window to focus.
+pub fn commit(mut s: Switcher, at: u64) -> Option<u32> {
+    if !s.open { return .None }
+    s.open = false
+    s.closed_at = at
+    s.target = s.items[s.selected]
+    focused(mut s, s.target)
+    .Some(s.target)
+}
+
+pub fn cancel(mut s: Switcher, at: u64) {
+    s.open = false
+    s.closed_at = at
+    s.target = 0
+}
