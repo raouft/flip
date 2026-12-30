@@ -1,3 +1,5 @@
+<p align="center"><img src="mac/icon.png" width="128" alt=""></p>
+
 # Flip
 
 A small, fast ⌘Tab for macOS, written in [Blood](https://github.com/anomalyco/blood). I was using AltTab but only really needed a few of its features, so I built just those.

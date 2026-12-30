@@ -8,8 +8,9 @@ export BLOOD_TOOLCHAIN=local BLOOD_CACHE_DIR="$HOME/Library/Caches/flip-build"
 mkdir -p build
 .toolchain/blood build flip.main -o build/flip
 app=build/Flip.app
-mkdir -p $app/Contents/MacOS
+mkdir -p $app/Contents/MacOS $app/Contents/Resources
 cp mac/Info.plist $app/Contents/
+cp mac/Flip.icns $app/Contents/Resources/
 cp build/flip $app/Contents/MacOS/flip.new && mv $app/Contents/MacOS/flip.new $app/Contents/MacOS/flip
 # macOS ties permissions to the signature. Without a certificate it asks again after every build.
 identity=-

@@ -3,6 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key><string>flip</string>
+    <key>CFBundleIconFile</key><string>Flip</string>
     <key>CFBundleIdentifier</key><string>local.flip</string>
     <key>CFBundleName</key><string>Flip</string>
     <key>CFBundlePackageType</key><string>APPL</string>
